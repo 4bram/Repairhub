@@ -89,4 +89,28 @@ class EstablecimientoController extends Controller
 
         return response()->json($m->establecimiento->fresh());
     }
+
+    public function destroy(Request $request, $id)
+    {
+        $user = $request->user();
+
+        $membresia = $user->membresias()
+            ->where('establecimiento_id', $id)
+            ->whereIn('rol', ['gerente', 'propietario', 'admin'])
+            ->first();
+
+        if (!$membresia) {
+            return response()->json([
+                'message' => 'No tienes permisos para eliminar este establecimiento o no existe.'
+            ], 403);
+        }
+
+        $establecimiento = Establecimiento::findOrFail($id);
+
+        $establecimiento->delete();
+
+        return response()->json([
+            'message' => 'Establecimiento dado de baja correctamente.'
+        ]);
+    }
 }

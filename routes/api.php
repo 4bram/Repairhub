@@ -37,6 +37,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/me', [AuthController::class, 'me']);
     Route::get('/establecimientos', [EstablecimientoController::class, 'index']);
     Route::post('/establecimientos', [EstablecimientoController::class, 'store']);
+    Route::delete('/establecimientos/{id}', [EstablecimientoController::class, 'destroy']);
 
     Route::prefix('establecimientos/{establecimiento_id}')
     ->where(['establecimiento_id' => '[0-9]+'])
