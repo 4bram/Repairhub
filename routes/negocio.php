@@ -54,8 +54,6 @@ Route::middleware('membresia:administrador,tecnico')->group(function () {
     Route::post('/ordenes/{orden_id}/notas', [OrdenController::class, 'nota'])->whereNumber('orden_id');
     Route::post('/ordenes/{orden_id}/diagnosticos', [OrdenController::class, 'diagnostico'])->whereNumber('orden_id');
     
-    // Evidencias de las órdenes
-
     Route::get(
         '/ordenes/{orden_id}/evidencias',
         [EvidenciaController::class, 'index']
@@ -76,4 +74,19 @@ Route::middleware('membresia:administrador,tecnico')->group(function () {
         [EvidenciaController::class, 'update']
     )->whereNumber(['orden_id', 'evidencia_id']);
 
+
+    Route::put(
+        '/ordenes/{orden_id}/notas/{seguimiento_id}',
+        [OrdenController::class, 'actualizarNota']
+    )->whereNumber(['orden_id', 'seguimiento_id']);
+
+    Route::delete(
+        '/ordenes/{orden_id}/notas/{seguimiento_id}',
+        [OrdenController::class, 'eliminarNota']
+    )->whereNumber(['orden_id', 'seguimiento_id']);
+
+    Route::delete(
+        '/ordenes/{orden_id}/diagnosticos/{diagnostico_id}',
+        [OrdenController::class, 'eliminarDiagnostico']
+    )->whereNumber(['orden_id', 'diagnostico_id']);
 });

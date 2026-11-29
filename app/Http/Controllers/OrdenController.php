@@ -360,4 +360,53 @@ class OrdenController extends Controller
 
         return response()->json($diagnostico->fresh(), 201);
     }
+
+    public function actualizarNota(Request $request, int $establecimientoId, int $ordenId, int $seguimientoId)
+    {
+        $datos = $request->validate([
+            'descripcion' => 'required|string|max:1000',
+            'visible_cliente' => 'nullable|boolean',
+        ]);
+
+        $orden = \App\Models\Orden::where('establecimiento_id', $establecimientoId)
+            ->findOrFail($ordenId);
+
+        $seguimiento = \App\Models\Seguimiento::where('orden_id', $orden->id)
+            ->findOrFail($seguimientoId);
+
+        $seguimiento->update([
+            'descripcion' => $datos['descripcion'],
+            'visible_cliente' => array_key_exists('visible_cliente', $datos)
+                ? (bool) $datos['visible_cliente']
+                : $seguimiento->visible_cliente,
+        ]);
+
+        return response()->json($seguimiento);
+    }
+
+    public function eliminarNota(int $establecimientoId, int $ordenId, int $seguimientoId)
+    {
+        $orden = \App\Models\Orden::where('establecimiento_id', $establecimientoId)
+            ->findOrFail($ordenId);
+
+        $seguimiento = \App\Models\Seguimiento::where('orden_id', $orden->id)
+            ->findOrFail($seguimientoId);
+
+        $seguimiento->delete();
+
+        return response()->json(['message' => 'Nota eliminada correctamente.']);
+    }
+
+    public function eliminarDiagnostico(int $establecimientoId, int $ordenId, int $diagnosticoId)
+    {
+        $orden = \App\Models\Orden::where('establecimiento_id', $establecimientoId)
+            ->findOrFail($ordenId);
+
+        $diagnostico = \App\Models\Diagnostico::where('orden_id', $orden->id)
+            ->findOrFail($diagnosticoId);
+
+        $diagnostico->delete();
+
+        return response()->json(['message' => 'Diagnóstico eliminado correctamente.']);
+    }
 }

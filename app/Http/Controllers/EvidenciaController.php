@@ -256,43 +256,32 @@ class EvidenciaController extends Controller
     }
 
     // Eliminar una evidencia.
-    public function destroy(Request $request)
+    public function destroy(int $establecimientoId, int $ordenId, int $evidenciaId)
     {
-        $orden = $this->ordenVisible($request);
+        $orden = \App\Models\Orden::where('establecimiento_id', $establecimientoId)
+            ->findOrFail($ordenId);
 
-        $evidencia = $this->evidenciaVisible(
-            $request,
-            $orden
-        );
+        $evidencia = \App\Models\Evidencia::where('orden_id', $orden->id)
+            ->findOrFail($evidenciaId);
 
-        if (in_array($orden->estado, self::CERRADAS, true)) {
-            return response()->json([
-                'message' => 'La orden está cerrada',
-            ], 422);
+        // Intentar borrar de Supabase Storage sin bloquear si el archivo ya no existe
+        try {
+            $supabaseUrl = rtrim(config('services.supabase.url', env('SUPABASE_URL', '')), '/');
+            $serviceKey = config('services.supabase.service_role_key', env('SUPABASE_SERVICE_ROLE_KEY', ''));
+            $bucket = $evidencia->bucket ?: env('SUPABASE_BUCKET', 'evidencias');
+
+            if ($supabaseUrl && $serviceKey && $evidencia->ruta_storage) {
+                \Illuminate\Support\Facades\Http::withHeaders([
+                    'apikey' => $serviceKey,
+                    'Authorization' => 'Bearer ' . $serviceKey,
+                ])->delete("{$supabaseUrl}/storage/v1/object/{$bucket}/{$evidencia->ruta_storage}");
+            }
+        } catch (\Throwable $e) {
+            // Ignorar fallo remoto y limpiar el registro en BD
         }
-
-        // Solo el administrador puede eliminar evidencias.
-        if ($this->membresia($request)->rol !== 'administrador') {
-            return response()->json([
-                'message' => 'No tienes permiso para eliminar evidencias',
-            ], 403);
-        }
-
-        $ruta = $evidencia->ruta_archivo;
 
         $evidencia->delete();
 
-        try {
-            Storage::disk('evidencias')->delete($ruta);
-        } catch (Throwable $e) {
-            // Registrar el fallo para una limpieza posterior.
-            report($e);
-
-            return response()->json([
-                'message' => 'Registro eliminado; limpieza del archivo pendiente',
-            ], 202);
-        }
-
-        return response()->noContent();
+        return response()->json(['message' => 'Evidencia eliminada correctamente.']);
     }
 }
