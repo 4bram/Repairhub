@@ -34,7 +34,12 @@ class EstablecimientoController extends Controller
             'correo' => ['nullable', 'email', 'max:180'],
             'telefono' => ['nullable', 'string', 'max:25'],
             'direccion' => ['nullable', 'string'],
+            'horario_atencion' => ['sometimes', 'nullable', 'array'],
         ]);
+
+        if (array_key_exists('horario_atencion', $datos)) {
+            $datos['horario_atencion'] = (object) ($datos['horario_atencion'] ?? []);
+        }
 
         $base = rtrim(substr(Str::slug($datos['nombre']), 0, 100), '-');
         if ($base === '') {
@@ -61,7 +66,8 @@ class EstablecimientoController extends Controller
 
         return response()->json($establecimiento->fresh(), 201);
     }
-        public function show(Request $request)
+
+    public function show(Request $request)
     {
         $m = $request->attributes->get('membresia');
 
@@ -90,27 +96,36 @@ class EstablecimientoController extends Controller
         return response()->json($m->establecimiento->fresh());
     }
 
-    public function destroy(Request $request, $id)
+    public function destroy(Request $request, $id = null)
     {
-        $user = $request->user();
+        $m = $request->attributes->get('membresia');
 
-        $membresia = $user->membresias()
-            ->where('establecimiento_id', $id)
-            ->whereIn('rol', ['gerente', 'propietario', 'admin'])
-            ->first();
+        if (!$m) {
+            $m = UsuarioEstablecimiento::with('establecimiento')
+                ->where('establecimiento_id', $id)
+                ->where('usuario_id', $request->user()->id)
+                ->where('activo', true)
+                ->first();
+        }
 
-        if (!$membresia) {
+        if (!$m || !in_array($m->rol, ['administrador', 'gerente', 'propietario'], true)) {
             return response()->json([
-                'message' => 'No tienes permisos para eliminar este establecimiento o no existe.'
+                'message' => 'No tienes permisos para eliminar este establecimiento o no existe.',
             ], 403);
         }
 
-        $establecimiento = Establecimiento::findOrFail($id);
+        $establecimiento = $m->establecimiento ?? Establecimiento::findOrFail($id);
 
-        $establecimiento->delete();
+        DB::transaction(function () use ($establecimiento) {
+            UsuarioEstablecimiento::where('establecimiento_id', $establecimiento->id)
+                ->update(['activo' => false]);
+
+            $establecimiento->update(['activo' => false]);
+            $establecimiento->delete();
+        });
 
         return response()->json([
-            'message' => 'Establecimiento dado de baja correctamente.'
+            'message' => 'Establecimiento dado de baja correctamente.',
         ]);
     }
 }
