@@ -24,21 +24,42 @@ class OAuthController extends Controller
         Request $request,
         GoogleOAuthService $googleOAuthService
     ): RedirectResponse {
+        $etapa = 'inicio';
+
         try {
-            // Obtener la identidad de Google.
+            Log::info('OAuth: inicio del callback', [
+                'tiene_codigo' => $request->filled('code'),
+                'tiene_state' => $request->filled('state'),
+                'state_en_sesion' => $request->session()->has('state'),
+                'driver_sesion' => config('session.driver'),
+            ]);
+
+            $etapa = 'socialite';
+
             $googleUser = Socialite::driver('google')->user();
 
-            // Mantener la lógica original de usuarios y cuentas OAuth.
+            Log::info('OAuth: identidad de Google obtenida');
+
+            $etapa = 'servicio_google';
+
             $usuario = $googleOAuthService->autenticar($googleUser);
 
-            // Iniciar sesión con el mismo guard utilizado
-            // por el AuthController de nuestro compañero.
+            Log::info('OAuth: usuario identificado correctamente');
+
+            $etapa = 'autenticacion';
+
             Auth::guard('web')->login($usuario);
 
-            // Regenerar la sesión para evitar fijación de sesión.
+            Log::info('OAuth: autenticacion completada');
+
+            $etapa = 'regeneracion_sesion';
+
             $request->session()->regenerate();
 
-            // Redirigir al frontend sin enviar tokens ni códigos.
+            Log::info('OAuth: sesion regenerada');
+
+            $etapa = 'redireccion';
+
             $frontend = rtrim(config('app.frontend_url'), '/');
 
             return redirect()->away(
@@ -46,6 +67,14 @@ class OAuthController extends Controller
             );
 
         } catch (Throwable $e) {
+
+            Log::error('OAuth: error durante el callback', [
+                'etapa' => $etapa,
+                'excepcion' => get_class($e),
+                'archivo' => basename($e->getFile()),
+                'linea' => $e->getLine(),
+            ]);
+
             report($e);
 
             return redirect()->away(
