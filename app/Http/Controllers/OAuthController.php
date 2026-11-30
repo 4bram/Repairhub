@@ -27,36 +27,25 @@ class OAuthController extends Controller
         $etapa = 'inicio';
 
         try {
-            Log::info('OAuth: inicio del callback', [
-                'tiene_codigo' => $request->filled('code'),
-                'tiene_state' => $request->filled('state'),
-                'state_en_sesion' => $request->session()->has('state'),
-                'driver_sesion' => config('session.driver'),
-            ]);
+            $etapa = 'validacion_sesion';
+
+            $stateEnSesion = $request->session()->has('state');
 
             $etapa = 'socialite';
 
             $googleUser = Socialite::driver('google')->user();
 
-            Log::info('OAuth: identidad de Google obtenida');
-
             $etapa = 'servicio_google';
 
             $usuario = $googleOAuthService->autenticar($googleUser);
-
-            Log::info('OAuth: usuario identificado correctamente');
 
             $etapa = 'autenticacion';
 
             Auth::guard('web')->login($usuario);
 
-            Log::info('OAuth: autenticacion completada');
-
             $etapa = 'regeneracion_sesion';
 
             $request->session()->regenerate();
-
-            Log::info('OAuth: sesion regenerada');
 
             $etapa = 'redireccion';
 
@@ -64,23 +53,24 @@ class OAuthController extends Controller
 
             return redirect()->away(
                 $frontend . '/auth/callback'
-            );
+            )->withHeaders([
+                'X-OAuth-Status' => 'success',
+            ]);
 
         } catch (Throwable $e) {
-
-            Log::error('OAuth: error durante el callback', [
-                'etapa' => $etapa,
-                'excepcion' => get_class($e),
-                'archivo' => basename($e->getFile()),
-                'linea' => $e->getLine(),
-            ]);
 
             report($e);
 
             return redirect()->away(
                 rtrim(config('app.frontend_url'), '/')
                 . '/login?error=oauth'
-            );
+            )->withHeaders([
+                'X-OAuth-Status' => 'failed',
+                'X-OAuth-Stage' => $etapa,
+                'X-OAuth-Exception' => class_basename($e),
+                'X-OAuth-Session-State' =>
+                    ($stateEnSesion ?? false) ? 'present' : 'missing',
+            ]);
         }
     }
 
