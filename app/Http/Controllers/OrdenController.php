@@ -295,7 +295,7 @@ class OrdenController extends Controller
             }
 
             if ($datos['estado'] === 'en_reparacion' &&
-                ! DB::table('cotizaciones')->where('orden_id', $orden->id)->where('estado', 'aprobada')->exists()) {
+                DB::table('cotizaciones')->where('orden_id', $orden->id)->orderByDesc('version')->value('estado') !== 'aprobada') {
                 return response()->json([
                     'message' => 'La orden necesita una cotización aprobada por el cliente para pasar a reparación',
                 ], 422);

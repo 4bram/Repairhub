@@ -7,6 +7,9 @@ Route::middleware('auth:sanctum')
     ->prefix('portal')
     ->group(function () {
 
+        Route::get('/ordenes/{orden_id}/cotizacion', [\App\Http\Controllers\CotizacionController::class, 'cliente'])->whereNumber('orden_id');
+        Route::post('/ordenes/{orden_id}/cotizaciones/{cotizacion_id}/decision', [\App\Http\Controllers\CotizacionController::class, 'decidir'])->whereNumber(['orden_id','cotizacion_id'])->middleware('throttle:15,1');
+
         // Listar órdenes propias.
         Route::get(
             '/ordenes',

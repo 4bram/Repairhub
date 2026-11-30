@@ -45,6 +45,9 @@ Route::middleware('membresia:administrador')->group(function () {
 });
 
 Route::middleware('membresia:administrador,tecnico')->group(function () {
+    Route::get('/ordenes/{orden_id}/cotizacion', [\App\Http\Controllers\CotizacionController::class, 'taller'])->whereNumber('orden_id');
+    Route::post('/ordenes/{orden_id}/cotizacion', [\App\Http\Controllers\CotizacionController::class, 'enviar'])->whereNumber('orden_id');
+
     Route::get('/clientes', [ClienteController::class, 'index']);
     Route::get('/clientes/{cliente_id}', [ClienteController::class, 'show'])->whereNumber('cliente_id');
 
