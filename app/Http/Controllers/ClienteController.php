@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Cliente;
+use App\Models\Usuario;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 
 class ClienteController extends Controller
@@ -91,6 +93,51 @@ class ClienteController extends Controller
         $cliente->save();
 
         return response()->json($cliente->fresh());
+    }
+
+    // El administrador verifica la identidad del cliente fuera de la API.
+    // No se concede acceso por coincidencia automática de correo ni por folio.
+    public function vincularCuenta(Request $request)
+    {
+        abort_unless($request->user()->activo, 403);
+        $datos = $request->validate([
+            'usuario_id' => ['required', 'integer', 'min:1'],
+            'correo' => ['required', 'email', 'max:200'],
+            'identidad_confirmada' => ['required', 'accepted'],
+        ]);
+
+        return DB::transaction(function () use ($request, $datos) {
+            $cliente = Cliente::where('establecimiento_id', $this->eid($request))
+                ->lockForUpdate()->findOrFail($request->route('cliente_id'));
+            $correo = strtolower(trim($datos['correo']));
+            $usuario = Usuario::where('activo', true)
+                ->whereRaw('lower(correo) = ?', [$correo])
+                ->find($datos['usuario_id']);
+
+            abort_unless($usuario, 422, 'El ID y correo no corresponden a una cuenta activa.');
+            abort_if($cliente->correo && strtolower(trim($cliente->correo)) !== $correo,
+                422, 'El correo de la cuenta no coincide con el registrado en el taller.');
+            abort_if($cliente->usuario_id && (string) $cliente->usuario_id !== (string) $usuario->id,
+                409, 'El cliente ya tiene una cuenta vinculada. Revoca primero el acceso anterior.');
+
+            $cliente->usuario_id = $usuario->id;
+            $cliente->save();
+
+            return response()->json($cliente->fresh());
+        });
+    }
+
+    public function desvincularCuenta(Request $request)
+    {
+        abort_unless($request->user()->activo, 403);
+        DB::transaction(function () use ($request) {
+            $cliente = Cliente::where('establecimiento_id', $this->eid($request))
+                ->lockForUpdate()->findOrFail($request->route('cliente_id'));
+            $cliente->usuario_id = null;
+            $cliente->save();
+        });
+
+        return response()->noContent();
     }
 
     public function destroy(Request $request)

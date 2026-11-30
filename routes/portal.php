@@ -13,6 +13,10 @@ Route::middleware('auth:sanctum')
             [PortalClienteController::class, 'index']
         );
 
+        // Consulta exacta por folio, siempre limitada a las órdenes propias.
+        Route::get('/ordenes/folio/{folio}', [PortalClienteController::class, 'porFolio'])
+            ->where('folio', '[A-Za-z0-9-]{1,80}')->middleware('throttle:30,1');
+
         // Consultar una orden propia.
         Route::get(
             '/ordenes/{orden_id}',

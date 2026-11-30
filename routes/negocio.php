@@ -8,6 +8,7 @@ use App\Http\Controllers\ServicioController;
 use App\Http\Controllers\OrdenController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\EvidenciaController;
+use App\Http\Controllers\PortalClienteController;
 
 Route::middleware('membresia:administrador')->group(function () {
     Route::get('/tecnicos', [TecnicoController::class, 'index']);
@@ -17,6 +18,9 @@ Route::middleware('membresia:administrador')->group(function () {
     Route::post('/clientes', [ClienteController::class, 'store']);
     Route::put('/clientes/{cliente_id}', [ClienteController::class, 'update'])->whereNumber('cliente_id');
     Route::delete('/clientes/{cliente_id}', [ClienteController::class, 'destroy'])->whereNumber('cliente_id');
+
+    Route::put('/clientes/{cliente_id}/cuenta', [ClienteController::class, 'vincularCuenta'])->whereNumber('cliente_id')->middleware('throttle:15,1');
+    Route::delete('/clientes/{cliente_id}/cuenta', [ClienteController::class, 'desvincularCuenta'])->whereNumber('cliente_id');
 
     Route::post('/equipos', [EquipoController::class, 'store']);
     Route::put('/equipos/{equipo_id}', [EquipoController::class, 'update'])->whereNumber('equipo_id');
@@ -49,6 +53,7 @@ Route::middleware('membresia:administrador,tecnico')->group(function () {
 
     Route::get('/servicios', [ServicioController::class, 'index']);
     Route::get('/ordenes', [OrdenController::class, 'index']);
+    Route::get('/ordenes/{orden_id}/vista-cliente', [PortalClienteController::class, 'vistaTaller'])->whereNumber('orden_id');
     Route::get('/ordenes/{orden_id}', [OrdenController::class, 'show'])->whereNumber('orden_id');
     Route::post('/ordenes/{orden_id}/estado', [OrdenController::class, 'cambiarEstado'])->whereNumber('orden_id');
     Route::post('/ordenes/{orden_id}/notas', [OrdenController::class, 'nota'])->whereNumber('orden_id');

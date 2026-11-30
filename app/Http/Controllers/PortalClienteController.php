@@ -17,9 +17,10 @@ class PortalClienteController extends Controller
      */
     private function ordenesDelCliente(Request $request): Builder
     {
+        abort_unless($request->user()->activo, 403);
         $usuarioId = $request->user()->id;
 
-        return Orden::query()
+        return $this->ordenesConResumen()
             ->whereHas('cliente', function ($query) use ($usuarioId) {
                 $query->where('usuario_id', $usuarioId)
                     ->whereColumn(
@@ -27,6 +28,50 @@ class PortalClienteController extends Controller
                         'ordenes_servicio.establecimiento_id'
                     );
             });
+    }
+
+    private function ordenesConResumen(): Builder
+    {
+        return Orden::query()->with([
+            'establecimiento' => fn ($q) => $q->withTrashed()->select('id', 'nombre'),
+            'equipo' => fn ($q) => $q->withTrashed()->select('id', 'nombre', 'marca', 'modelo'),
+        ]);
+    }
+
+    // Buscar por folio sin recorrer las páginas del listado.
+    public function porFolio(Request $request)
+    {
+        $folio = strtoupper(trim($request->route('folio')));
+        $orden = $this->ordenesDelCliente($request)
+            ->where('folio', $folio)->firstOrFail();
+
+        return response()->json($this->datosOrden($orden))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    // Vista previa del taller, separada del portal real del cliente.
+    public function vistaTaller(Request $request)
+    {
+        abort_unless($request->user()->activo, 403);
+        $m = $request->attributes->get('membresia');
+        $orden = $this->ordenesConResumen()
+            ->where('establecimiento_id', $m->establecimiento_id)
+            ->when($m->rol === 'tecnico', fn ($q) => $q->where('tecnico_membresia_id', $m->id))
+            ->findOrFail($request->route('orden_id'));
+
+        $datos = $this->datosOrden($orden);
+        $datos['seguimientos'] = $orden->seguimientosVisibles()
+            ->orderBy('creado_en')->orderBy('id')->get()
+            ->map(fn ($s) => $this->datosSeguimiento($s));
+        $datos['evidencias'] = $orden->evidenciasVisibles()
+            ->orderByDesc('creado_en')->orderByDesc('id')->get()
+            ->map(function (Evidencia $e) use ($orden) {
+                $datos = $this->datosEvidencia($e);
+                $datos['url_archivo'] = "/api/establecimientos/{$orden->establecimiento_id}/ordenes/{$orden->id}/evidencias/{$e->id}/archivo";
+                return $datos;
+            });
+
+        return response()->json($datos)->header('Cache-Control', 'private, no-store');
     }
 
     /**
@@ -65,6 +110,10 @@ class PortalClienteController extends Controller
             'fecha_entrega' => $orden->fecha_entrega,
             'establecimiento_id' => $orden->establecimiento_id,
             'equipo_id' => $orden->equipo_id,
+            'establecimiento_nombre' => $orden->establecimiento?->nombre,
+            'equipo_nombre' => $orden->equipo ? implode(' ', array_filter([
+                $orden->equipo->nombre, $orden->equipo->marca, $orden->equipo->modelo,
+            ])) : null,
         ];
     }
 
@@ -118,7 +167,7 @@ class PortalClienteController extends Controller
             return $this->datosOrden($orden);
         });
 
-        return response()->json($ordenes);
+        return response()->json($ordenes)->header('Cache-Control', 'private, no-store');
     }
 
     /**
@@ -140,7 +189,7 @@ class PortalClienteController extends Controller
             ->evidenciasVisibles()
             ->count();
 
-        return response()->json($datos);
+        return response()->json($datos)->header('Cache-Control', 'private, no-store');
     }
 
     /**
@@ -160,7 +209,7 @@ class PortalClienteController extends Controller
                 return $this->datosSeguimiento($seguimiento);
             });
 
-        return response()->json($seguimientos);
+        return response()->json($seguimientos)->header('Cache-Control', 'private, no-store');
     }
 
     /**
@@ -180,7 +229,7 @@ class PortalClienteController extends Controller
                 return $this->datosEvidencia($evidencia);
             });
 
-        return response()->json($evidencias);
+        return response()->json($evidencias)->header('Cache-Control', 'private, no-store');
     }
 
     /**

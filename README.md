@@ -3730,3 +3730,22 @@ Tecnológico Nacional de México — Instituto Tecnológico de Celaya.
 Repositorio del backend:
 
 https://github.com/4bram/Repairhub
+
+
+## Integración del portal del cliente por folio
+
+El folio identifica una reparación, pero no es una credencial. El portal requiere Sanctum y una vinculación explícita `clientes.usuario_id`. El administrador verifica la identidad del cliente (por ejemplo, presencialmente) y utiliza su ID y correo de cuenta. No se vincula automáticamente por coincidencia de correo.
+
+- `GET /api/portal/ordenes?page=1`: listado paginado (`data`, `current_page`, `last_page`, `total`).
+- `GET /api/portal/ordenes/folio/{folio}`: búsqueda exacta de una orden propia, sin depender de la página del listado. El folio se normaliza a mayúsculas.
+- `GET /api/portal/ordenes/{orden_id}/seguimientos`: historial visible.
+- `GET /api/portal/ordenes/{orden_id}/evidencias`: evidencias autorizadas y ruta `url_archivo`.
+- `PUT /api/establecimientos/{establecimiento_id}/clientes/{cliente_id}/cuenta`: exclusivo del administrador; body `{"usuario_id": 7, "correo": "cliente@example.com", "identidad_confirmada": true}`. Si el cliente tiene un correo registrado, debe coincidir. No reemplaza otra cuenta ya vinculada.
+- `DELETE /api/establecimientos/{establecimiento_id}/clientes/{cliente_id}/cuenta`: revoca el acceso de esa cuenta a las órdenes del registro.
+- `GET /api/establecimientos/{establecimiento_id}/ordenes/{orden_id}/vista-cliente`: vista previa separada para administrador o técnico asignado; únicamente notas y evidencias visibles. Los archivos de esta vista usan las rutas administrativas existentes.
+
+El frontend usa `/portal` para el historial, `/seguimiento/{folio}` para el detalle y `/vista-cliente/{establecimientoId}/{ordenId}` para la vista previa. El login conserva la ruta de seguimiento, incluso cuando se utiliza Google OAuth.
+
+No se requieren nuevas tablas ni cambios al esquema existente. No se exponen diagnósticos internos ni cotizaciones sin un contrato de visibilidad específico.
+
+Pruebas de integración: `php artisan test --filter=PortalClienteIntegracionTest`. Estas pruebas crean su esquema mínimo únicamente en SQLite en memoria y se omiten si la conexión no es `:memory:`. Requieren la extensión `pdo_sqlite`.
