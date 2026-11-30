@@ -35,6 +35,12 @@ return [
         ],
     ],
 
+    'brevo' => [
+        'key' => env('BREVO_API_KEY'),
+        'sender' => env('BREVO_SENDER_EMAIL'),
+        'name' => env('BREVO_SENDER_NAME', 'RepairHub'),
+    ],
+
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),

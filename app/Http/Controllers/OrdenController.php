@@ -215,7 +215,13 @@ class OrdenController extends Controller
             return response()->json(['message' => 'No se pudo crear la orden, intenta de nuevo'], 409);
         }
 
-        return response()->json($orden->fresh(), 201);
+        // La transacción ya terminó: un fallo del correo no revierte la orden.
+        $orden = $orden->fresh();
+        $estadoCorreo = app(\App\Services\NotificacionService::class)->enviarFolio($orden);
+
+        return response()->json(array_merge($orden->toArray(), [
+            'correo_folio' => $estadoCorreo,
+        ]), 201);
     }
 
     public function update(Request $request)

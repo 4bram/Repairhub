@@ -43,56 +43,126 @@ class PublicoController extends Controller
     {
         $e = $this->negocio($request);
 
+        // Obtener al usuario autenticado mediante Sanctum.
+        $usuario = $request->user();
+
+        abort_unless(
+            $usuario && $usuario->activo,
+            403,
+            'La cuenta no está disponible.'
+        );
+
+        // Validar los datos de la solicitud.
         $datos = $request->validate([
-            'nombre' => ['required', 'string', 'max:120'],
-            'correo' => ['nullable', 'email', 'max:180', 'required_without:telefono'],
-            'telefono' => ['nullable', 'string', 'max:25', 'required_without:correo'],
+            'telefono' => ['nullable', 'string', 'max:25'],
             'servicio_id' => ['nullable', 'integer'],
-            'fecha_programada' => ['required', 'date', 'after:now', 'before:+1 year'],
-            'descripcion_problema' => ['required', 'string', 'max:2000'],
+            'fecha_programada' => [
+                'required',
+                'date',
+                'after:now',
+                'before:+1 year'
+            ],
+            'descripcion_problema' => [
+                'required',
+                'string',
+                'max:2000'
+            ],
         ]);
 
-        if (! empty($datos['servicio_id']) &&
-            ! Servicio::where('establecimiento_id', $e->id)->where('activo', true)->whereKey($datos['servicio_id'])->exists()) {
-            return response()->json(['message' => 'El servicio seleccionado no está disponible'], 422);
+        // La identidad procede de la cuenta, no del formulario.
+        $identidad = validator([
+            'nombre' => $usuario->nombre,
+            'correo' => strtolower(trim($usuario->correo)),
+        ], [
+            'nombre' => ['required', 'string', 'max:120'],
+            'correo' => ['required', 'email', 'max:180'],
+        ])->validate();
+
+        // Comprobar que el servicio pertenece al establecimiento.
+        if (
+            !empty($datos['servicio_id']) &&
+            !Servicio::where('establecimiento_id', $e->id)
+                ->where('activo', true)
+                ->whereKey($datos['servicio_id'])
+                ->exists()
+        ) {
+            return response()->json([
+                'message' => 'El servicio seleccionado no está disponible'
+            ], 422);
         }
 
-        $correo = ! empty($datos['correo']) ? strtolower($datos['correo']) : null;
+        $cita = DB::transaction(function () use (
+            $e,
+            $datos,
+            $usuario,
+            $identidad
+        ) {
+            // Serializar solicitudes concurrentes del mismo usuario.
+            DB::table('usuarios')
+                ->where('id', $usuario->id)
+                ->lockForUpdate()
+                ->first();
 
-        $cita = DB::transaction(function () use ($e, $datos, $correo) {
-            $cliente = null;
+            // Buscar un cliente vinculado a esta cuenta
+            // dentro del establecimiento seleccionado.
+            $cliente = Cliente::where(
+                    'establecimiento_id',
+                    $e->id
+                )
+                ->where('usuario_id', $usuario->id)
+                ->first();
 
-            if ($correo) {
-                $cliente = Cliente::where('establecimiento_id', $e->id)
-                    ->whereRaw('lower(correo) = ?', [$correo])->first();
-            }
-            if (! $cliente && ! empty($datos['telefono'])) {
-                $cliente = Cliente::where('establecimiento_id', $e->id)
-                    ->where('telefono', $datos['telefono'])->first();
-            }
-            if (! $cliente) {
+            if (!$cliente) {
+
+                // No apropiarse automáticamente de registros
+                // históricos mediante coincidencia de correo.
+                $clienteExistente = Cliente::where(
+                        'establecimiento_id',
+                        $e->id
+                    )
+                    ->whereRaw(
+                        'lower(correo) = ?',
+                        [$identidad['correo']]
+                    )
+                    ->exists();
+
+                abort_if(
+                    $clienteExistente,
+                    409,
+                    'Contacta al taller para vincular tu registro de cliente con tu cuenta.'
+                );
+
+                // Crear el cliente vinculado automáticamente.
                 $cliente = Cliente::create([
                     'establecimiento_id' => $e->id,
-                    'nombre' => $datos['nombre'],
-                    'correo' => $correo,
-                    'telefono' => $datos['telefono'] ?? null,
+                    'usuario_id' => $usuario->id,
+                    'nombre' => $identidad['nombre'],
+                    'correo' => $identidad['correo'],
+                    'telefono' => $datos['telefono']
+                        ?? $usuario->telefono,
                 ]);
             }
 
+            // Registrar la cita pendiente.
             return Cita::create([
                 'establecimiento_id' => $e->id,
                 'cliente_id' => $cliente->id,
                 'servicio_id' => $datos['servicio_id'] ?? null,
                 'fecha_programada' => $datos['fecha_programada'],
-                'descripcion_problema' => $datos['descripcion_problema'],
+                'descripcion_problema' =>
+                    $datos['descripcion_problema'],
+                'estado' => 'pendiente',
             ]);
         });
 
         return response()->json([
-            'message' => 'Solicitud recibida. El negocio la confirmará pronto.',
+            'message' =>
+                'Solicitud recibida. El negocio la confirmará pronto.',
             'cita' => [
                 'id' => $cita->id,
-                'fecha_programada' => $cita->fresh()->fecha_programada,
+                'cliente_id' => $cita->cliente_id,
+                'fecha_programada' =>
+                    $cita->fresh()->fecha_programada,
                 'estado' => 'pendiente',
             ],
         ], 201);

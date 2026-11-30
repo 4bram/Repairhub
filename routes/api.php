@@ -29,7 +29,13 @@ Route::prefix('publico/{slug}')
     ->where(['slug' => '[a-z0-9]+(-[a-z0-9]+)*'])
     ->group(function () {
         Route::get('/', [PublicoController::class, 'mostrar']);
-        Route::post('/citas', [PublicoController::class, 'solicitarCita'])->middleware('throttle:5,1');
+        Route::post('/citas', [
+            PublicoController::class,
+            'solicitarCita'
+        ])->middleware([
+            'auth:sanctum',
+            'throttle:5,1'
+        ]);
     });
     
 Route::middleware('auth:sanctum')->group(function () {
